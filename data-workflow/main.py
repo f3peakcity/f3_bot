@@ -29,7 +29,16 @@ def get_raw_data_db(include_team_ids: List[Union[str, None]]) -> pd.DataFrame:
     df = pd.read_sql(query, con=engine, parse_dates=["date", "store_date"])
 
     # Explode the list columns (largely a legacy of the google sheets implementation)
+    # Pad mismatched list pairs with None so explode doesn't raise ValueError
+    def _align_lists(row, col1, col2):
+        a = list(row[col1]) if row[col1] else []
+        b = list(row[col2]) if row[col2] else []
+        max_len = max(len(a), len(b))
+        return pd.Series({col1: a + [None] * (max_len - len(a)), col2: b + [None] * (max_len - len(b))})
+
+    df[['pax', 'pax_ids']] = df.apply(lambda r: _align_lists(r, 'pax', 'pax_ids'), axis=1)
     new = df.explode(['pax', 'pax_ids'])
+    new[['fngs', 'fng_ids']] = new.apply(lambda r: _align_lists(r, 'fngs', 'fng_ids'), axis=1)
     new = new.explode(['fngs', 'fng_ids'])
     new.rename(columns={"pax_ids": "pax_id", "fngs": "fng", "fng_ids": "fng_id"}, inplace=True)
 
